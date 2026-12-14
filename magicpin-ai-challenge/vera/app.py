@@ -33,7 +33,14 @@ def now_iso() -> str:
 
 
 # ------------------------------------------------------------------ health + metadata
-@app.get("/v1/healthz")
+@app.api_route("/", methods=["GET", "HEAD"])
+async def root():
+    return {"service": "Vera merchant engagement bot", "status": "ok",
+            "endpoints": ["GET /v1/healthz", "GET /v1/metadata", "POST /v1/context", "POST /v1/tick", "POST /v1/reply", "POST /v1/teardown"]}
+
+
+# HEAD is accepted too: uptime monitors (e.g. UptimeRobot free) probe with HEAD requests
+@app.api_route("/v1/healthz", methods=["GET", "HEAD"])
 async def healthz():
     return {"status": "ok", "uptime_seconds": int(time.time() - store.started), "contexts_loaded": store.counts()}
 

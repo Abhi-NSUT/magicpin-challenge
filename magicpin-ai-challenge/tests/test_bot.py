@@ -194,3 +194,9 @@ def test_llm_valid_output_is_used(monkeypatch, data):
     _fake_llm(monkeypatch, good)
     out = compose(data["categories"]["dentists"], data["merchants"]["m_001_drmeera_dentist_delhi"], data["triggers"]["trg_001_research_digest_dentists"], None)
     assert out["body"] == good
+
+
+def test_head_and_root_for_uptime_monitors():
+    c = TestClient(app)
+    assert c.head("/v1/healthz").status_code == 200
+    assert c.get("/").status_code == 200 and c.head("/").status_code == 200
