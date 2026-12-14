@@ -228,3 +228,18 @@ def test_hesitation_is_not_a_yes_and_questions_get_answers(client, data):
     say2 = _open(client, data, "trg_001_research_digest_dentists")
     r = say2("What does the abstract say exactly?", 2)
     assert "2,100" in r["body"] and "38%" in r["body"]
+
+
+def test_hostile_then_offtopic_stays_polite_and_on_mission(client, data):
+    say = _open(client, data, "trg_005_renewal_due_bharat")
+    r = say("Stop wasting my time with this useless bot spam.", 2)
+    assert r["action"] == "send" and "Sorry" in r["body"]          # apologise, don't vanish mid-replay
+    r = say("Can you also help me file my GST return this month?", 3)
+    assert r["action"] == "send" and "CA" in r["body"]            # decline off-topic, redirect
+    assert say("Stop messaging me.", 4)["action"] == "end"         # a real opt-out still ends
+
+
+def test_busy_question_is_answered_not_deferred(client, data):
+    say = _open(client, data, "trg_001_research_digest_dentists")
+    r = say("Will this take a lot of my time? I'm busy with the clinic.", 2)
+    assert r["action"] == "send" and "CONFIRM" in r["body"]

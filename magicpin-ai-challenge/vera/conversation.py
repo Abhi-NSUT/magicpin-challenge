@@ -20,20 +20,24 @@ AUTO_PATTERNS = [
     r"team tak pahuncha", r"jaankari ke liye (bahut|dhanyavaad)", r"aapki madad ke liye shukriya", r"hum jald hi (aapse )?sampark",
     r"for (urgent|immediate) (queries|assistance),? (please )?call",
 ]
-OPT_OUT = [r"\bstop\b", r"unsubscribe", r"not interested", r"no interest", r"don'?t (message|text|contact|send)", r"do not (message|text|contact|send)",
+OPT_OUT = [r"^\W*stop\W*$", r"\bstop (messag|text|send|contact|spamm|bother|this)", r"\bplease stop\b", r"\bstop it\b", r"unsubscribe", r"not interested", r"no interest", r"don'?t (message|text|contact|send)", r"do not (message|text|contact|send)",
            r"leave me alone", r"band karo", r"mat bhejo", r"nahi chahiye", r"remove (me|my number)", r"opt[- ]?out", r"\bblock (you|this|me|your)"]
 ABUSE = [r"\bidiot", r"\bstupid", r"\bbakwas", r"shut up", r"\bf+u+c*k", r"\bspam\b", r"useless", r"bothering", r"pagal", r"\bscam\b",
          r"waste of (my )?time", r"irritat", r"nonsense", r"bloody"]
-COMMIT = [r"let'?s do it", r"lets do", r"go ahead", r"\bproceed\b", r"\bconfirm(ed)?\b", r"\bdo it\b", r"please do", r"sounds good",
+COMMIT = [r"^\W*(looks|sounds) (fine|good|great|perfect)", r"\bperfect\b", r"\bapproved?\b", r"sahi hai", r"\bbadhiya\b", r"let'?s do it", r"lets do", r"go ahead", r"\bproceed\b", r"\bconfirm(ed)?\b", r"\bdo it\b", r"please do", r"sounds good",
           r"\bkar do\b", r"\bkardo\b", r"\bkaro\b", r"\bhaan\b", r"\bha+n ji\b", r"\bchalega\b", r"theek hai", r"\bjoin\b", r"judna",
           r"\byes\b", r"\byep\b", r"\bsure\b", r"\bok(ay)?\b", r"send (it|me|the)", r"\bstart\b", r"\bdone\b", r"what'?s next", r"whats next"]
 LATER = [r"\blater\b", r"\bbusy\b", r"baad mein", r"in a meeting", r"not now", r"call me (tomorrow|later)", r"\bkal\b baat", r"abhi nahi",
          r"after (some ?time|an hour)", r"give me (some )?time"]
 OFF_TOPIC = [r"\bgst\b", r"income tax", r"\bitr\b", r"\bloan\b", r"\bvisa\b", r"electricity bill", r"insurance claim", r"\bcibil\b",
              r"\bpassport\b", r"\baadhaar\b", r"\bpan card\b", r"\bcricket score\b", r"\bstock (tip|market)\b", r"\baccountant\b", r"\bca\b"]
-THANKS = re.compile(r"^\s*(ok(ay)?\s*)?(thanks|thank you|thx|ty|shukriya|dhanyavaad|dhanyawad)( (so much|a lot|ji))?[\s!.🙏👍]*$", re.I)
+THANKS = re.compile(r"^\s*((ok(ay)?|great|cool|perfect|super|nice|good|achha|accha)[\s,!.]*)?(thanks|thank you|thx|ty|shukriya|dhanyavaad|dhanyawad)( (so much|a lot|ji))?[\s!.🙏👍]*$", re.I)
 SHOW = [r"what (would|will|does) (it|this|that|the [\w ]+?) look like", r"\bshow me\b", r"send (me )?(the )?draft", r"share (the )?draft",
         r"\bdikhao\b", r"kaisa dikhega", r"\bsee the draft\b"]
+EFFORT = re.compile(r"\b(how (much|long) time|take (a lot of |much )?(my )?time|time lagega|kitna time|effort|mehnat|busy|how long)\b", re.I)
+WHATDO = re.compile(r"(what (exactly )?(would|will|do|can) you (do|actually do)|how (does|will) (it|this|that) work|what happens (next|after|now)|then what|kya karoge|kya karna (hoga|padega)|aage kya)", re.I)
+RECAP = re.compile(r"(what were you saying|what was (it|this|that) about|what (is|was) (the|your) (offer|point|idea)|remind me|kya keh rahe|kya bol rahe|kya baat thi|phir se batao)", re.I)
+PERFQ = re.compile(r"\b(views|calls|ctr|performance|numbers|how am i doing|kaisa chal)\b", re.I)
 DETAIL = re.compile(r"\b(abstract|exactly|details?|explain|more about|tell me more|what does it say|kya likha|samjhao|source|study|research)\b", re.I)
 COST = re.compile(r"\b(cost|price|charges?|fees?|paid|pay|kitna|kitne|paisa|paise|kharcha)\b", re.I)
 OBJECTION = re.compile(r"\b(but|usually|already|not sure|was working|were working|working for me|full|lekin|par|pata nahi|hmm+)\b", re.I)
@@ -61,7 +65,7 @@ def classify(msg: str, seen_count: int) -> str:
         return "abuse"
     if _any(OFF_TOPIC, t):
         return "off_topic"
-    if _any(LATER, t):
+    if _any(LATER, t) and not ("?" in t or EFFORT.search(t) and re.search(r"\b(will|would|does|how|kitna)\b", t, re.I)):
         return "later"
     if THANKS.match(t):
         return "thanks"
@@ -128,12 +132,16 @@ async def respond(store: Store, conv: Conversation, message: str, from_role: str
     ms.unanswered_nudges = 0
 
     if conv.status == "ended":
-        return {"action": "end", "rationale": "Conversation was already closed; not re-engaging."}
+        lab = classify(message, ms.seen_messages[norm])
+        if not (conv.mode == "closed_by_merchant" and lab in ("question", "off_topic", "commit", "show", "engaged")):
+            return {"action": "end", "rationale": "Conversation was already closed; not re-engaging."}
+        conv.status, conv.mode, ms.opted_out = "open", "pitch", False  # merchant re-opened the thread themselves
 
     category, merchant, trigger, customer = _ctx(store, conv)
     sal = _salutation(merchant)
     default_hi = bool(category and merchant) and merchant_language(merchant, category) == "hinglish"
-    hi = reply_language(message, default_hi)
+    recent = " ".join([t["body"] for t in conv.turns if t["from"] == from_role][-3:])
+    hi = reply_language(message, reply_language(recent, default_hi))
     L = lambda en, h: h if hi else en  # noqa: E731
     label = classify(message, ms.seen_messages[norm])
     kind = trigger.get("kind") or conv.kind or ""
@@ -158,11 +166,13 @@ async def respond(store: Store, conv: Conversation, message: str, from_role: str
     # ------------------------------------------------------------ hard exits
     if label == "opt_out":
         ms.opted_out = True
+        conv.mode = "closed_by_merchant"
         return _end(conv, "Merchant explicitly opted out / not interested; ending and suppressing further proactive sends.")
     if label == "abuse":
         conv.abuse_count += 1
         if conv.abuse_count >= 2:
             ms.opted_out = True
+            conv.mode = "closed_by_merchant"
             return _end(conv, "Repeated frustration; ending politely and suppressing further sends.")
         return _send(conv, L("Sorry for the bother — I won't push. If you'd rather not hear from me, reply STOP and I'll stop right away.",
                              "Maaf kijiye, pareshaan karne ka iraada nahi tha. Agar messages nahi chahiye toh STOP likh dijiye, main turant band kar dungi."),
@@ -240,14 +250,36 @@ async def respond(store: Store, conv: Conversation, message: str, from_role: str
         cta = "binary_yes_no"
     if COST.search(message):
         ans = _cost_answer(f, kind, L)
+    elif EFFORT.search(message):
+        ans = L(f"Almost none — I prepare {what} myself; you only read it and reply CONFIRM. Two minutes, max.",
+                f"Lagbhag kuch nahi — {what} main khud taiyaar karungi; aapko bas padh ke CONFIRM bolna hai. Do minute, bas.")
+    elif RECAP.search(message):
+        opener = next((t["body"] for t in conv.turns if t["from"] == "bot"), "")
+        sents = re.split(r"(?<=[.!?])\s+(?=[A-Z'\"])", opener)
+        core = " ".join(x for x in sents[:2] if "?" not in x).strip()
+        core = re.sub(r"^[^,]{1,30},\s*", "", core)  # drop the salutation
+        ans = L("Quick recap: ", "Short mein: ") + (core[0].upper() + core[1:] if core else "")
+    elif WHATDO.search(message):
+        if conv.mode == "drafted":
+            ans = L(f"Once you reply CONFIRM, I {art.verb} it — nothing else needed from you.", f"CONFIRM bolte hi main {art.verb} kar dungi — aapko kuch aur nahi karna.")
+            nxt = ""
+        elif conv.mode == "done":
+            ans = L("It's already done — nothing more needed from you.", "Yeh ho chuka hai — aapko kuch aur nahi karna.")
+        else:
+            ans = L(f"Simple: I write {what} from your own details, show it to you here first, and nothing goes out until you reply CONFIRM.",
+                    f"Simple hai: {what} main aapki details se likhungi, pehle yahin dikhaungi, aur aapke CONFIRM ke bina kuch nahi jayega.")
+    elif PERFQ.search(message) and f:
+        pa = fallback.perf_anchor(f)
+        ans = (pa[0].upper() + pa[1:].rstrip(".") + ".") if pa else ""
     else:
         ans = _detail(f, conv, full=bool(DETAIL.search(message))) if f else ""
-    pre = L("Fair point — you know your business best. ", "Sahi baat — aap apna business sabse achha jaante hain. ") if OBJECTION.search(message) else ""
-    if not ans and not pre:
-        ans = L("Happy to explain.", "Zaroor batati hoon.")
+    pre = L("Fair point — you know your business best. ", "Sahi baat — aap apna business sabse achha jaante hain. ") \
+        if OBJECTION.search(message) and ans and not RECAP.search(message) and not re.match(r"^\s*hmm+\W*(ok|okay|fine)?\W*$", message, re.I) else ""
     if nxt:
         nxt = nxt[0].upper() + nxt[1:]
     body = f"{pre}{ans} {nxt}".strip()
+    if not body:
+        return _wait(conv, 4 * 3600, "Nothing new worth saying; giving the merchant space instead of filler.")
     return _send(conv, body, cta, "Answered the merchant's actual question from context (no invented facts) and kept one clear next step.")
 
 
@@ -277,9 +309,6 @@ def _detail(f: Facts, conv: Conversation, full: bool = False) -> str:
         cands.append(d["summary"].strip().rstrip(".") + "." + (f" ({d['source']})" if d.get("source") else ""))
         if d.get("actionable"):
             cands.append("Recommended action: " + d["actionable"].strip().rstrip(".") + ".")
-    pa = fallback.perf_anchor(f)
-    if pa:
-        cands.append(pa[0].upper() + pa[1:].rstrip(".") + ".")
     sent = " ".join(conv.bot_bodies)
     for c in cands:
         if c[:60] not in sent:
