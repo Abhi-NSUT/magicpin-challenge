@@ -243,3 +243,11 @@ def test_busy_question_is_answered_not_deferred(client, data):
     say = _open(client, data, "trg_001_research_digest_dentists")
     r = say("Will this take a lot of my time? I'm busy with the clinic.", 2)
     assert r["action"] == "send" and "CONFIRM" in r["body"]
+
+
+def test_merchant_talking_about_auto_replies_is_not_an_auto_reply(client, data):
+    say = _open(client, data, "trg_011_review_theme_late_delivery")
+    r = say("Draft dikhao, aur bad reviews pe auto-reply lagane mein kitna setup lagega?", 2)
+    assert r["action"] == "send" and "auto-reply hai" not in r["body"] and "Looks like an auto-reply" not in r["body"]
+    r = say("ok let's do it", 3)
+    assert r["action"] == "send" and r["cta"] == "none"            # executed, not a 24h wait

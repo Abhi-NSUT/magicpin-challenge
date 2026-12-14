@@ -16,7 +16,7 @@ from .store import Conversation, Store
 AUTO_PATTERNS = [
     r"thank(s| you) for (contacting|reaching|your message|messaging)", r"our team will (respond|get back|contact|reply)",
     r"we will (get back|respond|reply)", r"will (respond|reply|get back) (to you )?(shortly|soon)", r"automated (assistant|message|reply|response)",
-    r"\bauto[- ]?reply\b", r"this is an auto", r"currently (unavailable|away|closed)", r"outside (our )?(business|working) hours",
+    r"this is an auto(mated)? (reply|message|response)", r"currently (unavailable|away|closed)", r"outside (our )?(business|working) hours",
     r"team tak pahuncha", r"jaankari ke liye (bahut|dhanyavaad)", r"aapki madad ke liye shukriya", r"hum jald hi (aapse )?sampark",
     r"for (urgent|immediate) (queries|assistance),? (please )?call",
 ]
@@ -34,9 +34,11 @@ OFF_TOPIC = [r"\bgst\b", r"income tax", r"\bitr\b", r"\bloan\b", r"\bvisa\b", r"
 THANKS = re.compile(r"^\s*((ok(ay)?|great|cool|perfect|super|nice|good|achha|accha)[\s,!.]*)?(thanks|thank you|thx|ty|shukriya|dhanyavaad|dhanyawad)( (so much|a lot|ji))?[\s!.🙏👍]*$", re.I)
 SHOW = [r"what (would|will|does) (it|this|that|the [\w ]+?) look like", r"\bshow me\b", r"send (me )?(the )?draft", r"share (the )?draft",
         r"\bdikhao\b", r"kaisa dikhega", r"\bsee the draft\b"]
-EFFORT = re.compile(r"\b(how (much|long) time|kitna time|time lagega|roz manage|manage karne|take (a lot of |much )?(my )?time|time lagega|kitna time|effort|mehnat|busy|how long)\b", re.I)
+EFFORT = re.compile(r"\b(setup|time dena|how (much|long) time|kitna time|time lagega|roz manage|manage karne|take (a lot of |much )?(my )?time|time lagega|kitna time|effort|mehnat|busy|how long)\b", re.I)
 AUTOQ = re.compile(r"(automatic|auto[- ]?publish|one by one|ek[- ]ek|ek saath|all at once|khud (click|bhej|karna)|myself|mere phone se|manually)", re.I)
 WHENQ = re.compile(r"\b(kab tak|kab se|kab hoga|how soon|by when|when will)\b", re.I)
+NOTIFYQ = re.compile(r"(kaise pata|pata kaise|notification|replies? aa|response aa|how (will|do) i know|track (it|the)|results? kab)", re.I)
+ELSEQ = re.compile(r"(kuch aur karna|aur kuch|anything else|abhi ke liye ho gaya|is that all|bas itna)", re.I)
 RATINGQ = re.compile(r"\b(rating|stars?)\b", re.I)
 WHYQ = re.compile(r"^\s*(why|kyun|kyon)\b|\bwhy (should|would|skip|not)\b", re.I)
 WHATDO = re.compile(r"(kaise (work|kaam) kar(ega|egi|ta)|how (would|will) (it|this) work|what (exactly )?(would|will|do|can) you (do|actually do)|how (does|will) (it|this|that) work|what happens (next|after|now)|then what|kya karoge|kya karna (hoga|padega)|aage kya)", re.I)
@@ -71,7 +73,8 @@ def classify(msg: str, seen_count: int) -> str:
         return "off_topic"
     if _any(LATER, t) and not ("?" in t or EFFORT.search(t) and re.search(r"\b(will|would|does|how|kitna)\b", t, re.I)):
         return "later"
-    if THANKS.match(t):
+    if THANKS.match(t) or (re.search(r"\b(thanks|thank (you|u)|shukriya|dhanyavaad)\b", t, re.I) and "?" not in t
+                           and not _any(COMMIT, re.sub(r"(?i)\b(thanks|thank (you|u)|so much|badhiya|sahi hai|ok)\b", "", t))):
         return "thanks"
     if _any(SHOW, t):
         return "show"
@@ -234,8 +237,7 @@ async def respond(store: Store, conv: Conversation, message: str, from_role: str
         will_be_done = label == "commit" and (conv.mode == "drafted" or not art.draft)
         extra_parts = _answers(message, f, kind, conv, art, L, after_commit=True, done=will_be_done)
         if not extra_parts and "?" in message:
-            extra_parts = [L("On your question: that isn't in the details I have, so I won't guess.",
-                             "Aapke sawaal pe: yeh detail mere paas nahi hai, isliye guess nahi karungi.")]
+            extra_parts = [_honest(f, L)]
         extra = " ".join(extra_parts)
         extra = (" " + extra) if extra else ""
         if label == "commit" and (conv.mode == "drafted" or not art.draft):
@@ -280,8 +282,7 @@ async def respond(store: Store, conv: Conversation, message: str, from_role: str
             d = _detail(f, conv, full=bool(DETAIL.search(message)))
             parts = [d] if d else []
         elif label == "question":
-            parts = [L("Honestly, I don't have that detail in what's shared with me, so I won't guess.",
-                       "Sach kahun toh yeh detail mere paas nahi hai, isliye main guess nahi karungi.")]
+            parts = [_honest(f, L)]
     ans = " ".join(x for x in parts if x)
     pre = L("Fair point — you know your business best. ", "Sahi baat — aap apna business sabse achha jaante hain. ") if OBJECTION.search(message) and ans else ""
     last_bot = next((t["body"] for t in reversed(conv.turns) if t["from"] == "bot"), "")
@@ -324,6 +325,12 @@ def _answers(message: str, f, kind: str, conv: Conversation, art, L, after_commi
                      f"Aapko apne phone se ek-ek ko nahi bhejna — CONFIRM ke baad main ek saath {art.verb} kar dungi."))
     if COST.search(message):
         out.append(_cost_answer(f, kind, L))
+    if NOTIFYQ.search(message):
+        out.append(L("Any replies come back right here in this chat — I'll flag the ones that need you.",
+                     "Jo bhi replies aayenge, isi chat mein aa jayenge — jinme aapki zaroorat hogi, woh main aapko bata dungi."))
+    if ELSEQ.search(message):
+        out.append(L("Nothing more for now — I'll message you only when something is worth your time.",
+                     "Abhi ke liye bas itna hi — kuch kaam ka hoga tabhi message karungi."))
     if RATINGQ.search(message):
         out.append(L("I don't have your star rating in the data shared with me, so I won't quote one.",
                      "Aapki star rating mere data mein nahi hai, isliye main koi number nahi bolungi."))
@@ -336,6 +343,15 @@ def _answers(message: str, f, kind: str, conv: Conversation, art, L, after_commi
         if d:
             out.append(d)
     return out
+
+
+def _honest(f, L) -> str:
+    d = (f.digest_item or {}) if f and f.kind in ("research_digest", "category_research_digest_release", "research_digest_release",
+                                                  "regulation_change", "supply_alert", "cde_opportunity") else {}
+    if d.get("title"):
+        return L(f"What I have is the {d.get('source', 'digest')} item itself — \"{d['title']}\". Beyond that I don't have the detail, so I won't guess.",
+                 f"Mere paas {d.get('source', 'digest')} ka item hai — \"{d['title']}\". Usse aage ki detail nahi hai, isliye guess nahi karungi.")
+    return L("That detail isn't in what's shared with me, so I won't guess.", "Yeh detail mere paas nahi hai, isliye guess nahi karungi.")
 
 
 def _clean_answer(msg: str) -> str:
