@@ -32,6 +32,7 @@ class Conversation:
     turns: list[dict] = field(default_factory=list)          # {"from": "bot"|"merchant"|"customer", "body": str}
     status: str = "open"                                      # open | waiting | ended
     last_cta: str | None = None
+    acked: bool = False                                      # re-confirmation after execution acknowledged once
     mode: str = "pitch"                                       # pitch | action
     abuse_count: int = 0
     offtopic_count: int = 0

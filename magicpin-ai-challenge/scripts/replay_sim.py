@@ -179,7 +179,7 @@ def rule_check(scenario: str, transcript: list[dict]) -> tuple[bool, list[str]]:
         if sum(1 for t in bots if t["action"] == "send") > 2:
             issues.append("kept sending to an auto-reply")
     elif scenario == "intent":
-        commit_idx = next((i for i, t in enumerate(transcript) if t["from"] == "merchant" and re.search(r"let'?s do|go ahead|karo|kar do|do it|proceed", t["text"], re.I)), None)
+        commit_idx = next((i for i, t in enumerate(transcript) if t["from"] == "merchant" and re.search(r"let'?s do|lets do|go ahead|karo|kar do|kar lete|bhej d[oe]|do it|proceed|confirm|start", t["text"], re.I)), None)
         after = next((t for t in transcript[commit_idx + 1:] if t["from"] == "bot"), None) if commit_idx is not None else None
         ok = bool(after and after["action"] == "send" and re.search(r"draft|done|here|confirm|ho gaya|yeh raha", after["text"], re.I)
                   and not re.search(r"would you|do you|can you tell|what if|how about", after["text"], re.I))

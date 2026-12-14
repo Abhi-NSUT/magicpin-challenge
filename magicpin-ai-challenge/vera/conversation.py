@@ -24,7 +24,7 @@ OPT_OUT = [r"^\W*stop\W*$", r"\bstop (messag|text|send|contact|spamm|bother|this
            r"leave me alone", r"band karo", r"mat bhejo", r"nahi chahiye", r"remove (me|my number)", r"opt[- ]?out", r"\bblock (you|this|me|your)"]
 ABUSE = [r"\bidiot", r"\bstupid", r"\bbakwas", r"shut up", r"\bf+u+c*k", r"\bspam\b", r"useless", r"bothering", r"pagal", r"\bscam\b",
          r"waste of (my )?time", r"irritat", r"nonsense", r"bloody"]
-COMMIT = [r"^\W*(looks|sounds) (fine|good|great|perfect)", r"\bperfect\b", r"\bapproved?\b", r"sahi hai", r"\bbadhiya\b", r"let'?s do it", r"lets do", r"go ahead", r"\bproceed\b", r"\bconfirm(ed)?\b", r"\bdo it\b", r"please do", r"sounds good",
+COMMIT = [r"\bbhej (do|de|dijiye|dena)\b", r"\bkar (lete|lo|dijiye|dena)\b", r"\bstart kar", r"\bchalo\b", r"\bbilkul\b", r"^\W*(looks|sounds) (fine|good|great|perfect)", r"\bperfect\b", r"\bapproved?\b", r"sahi hai", r"\bbadhiya\b", r"let'?s do it", r"lets do", r"go ahead", r"\bproceed\b", r"\bconfirm(ed)?\b", r"\bdo it\b", r"please do", r"sounds good",
           r"\bkar do\b", r"\bkardo\b", r"\bkaro\b", r"\bhaan\b", r"\bha+n ji\b", r"\bchalega\b", r"theek hai", r"\bjoin\b", r"judna",
           r"\byes\b", r"\byep\b", r"\bsure\b", r"\bok(ay)?\b", r"send (it|me|the)", r"\bstart\b", r"\bdone\b", r"what'?s next", r"whats next"]
 LATER = [r"\blater\b", r"\bbusy\b", r"baad mein", r"in a meeting", r"not now", r"call me (tomorrow|later)", r"\bkal\b baat", r"abhi nahi",
@@ -34,13 +34,17 @@ OFF_TOPIC = [r"\bgst\b", r"income tax", r"\bitr\b", r"\bloan\b", r"\bvisa\b", r"
 THANKS = re.compile(r"^\s*((ok(ay)?|great|cool|perfect|super|nice|good|achha|accha)[\s,!.]*)?(thanks|thank you|thx|ty|shukriya|dhanyavaad|dhanyawad)( (so much|a lot|ji))?[\s!.🙏👍]*$", re.I)
 SHOW = [r"what (would|will|does) (it|this|that|the [\w ]+?) look like", r"\bshow me\b", r"send (me )?(the )?draft", r"share (the )?draft",
         r"\bdikhao\b", r"kaisa dikhega", r"\bsee the draft\b"]
-EFFORT = re.compile(r"\b(how (much|long) time|take (a lot of |much )?(my )?time|time lagega|kitna time|effort|mehnat|busy|how long)\b", re.I)
-WHATDO = re.compile(r"(what (exactly )?(would|will|do|can) you (do|actually do)|how (does|will) (it|this|that) work|what happens (next|after|now)|then what|kya karoge|kya karna (hoga|padega)|aage kya)", re.I)
+EFFORT = re.compile(r"\b(how (much|long) time|kitna time|time lagega|roz manage|manage karne|take (a lot of |much )?(my )?time|time lagega|kitna time|effort|mehnat|busy|how long)\b", re.I)
+AUTOQ = re.compile(r"(automatic|auto[- ]?publish|one by one|ek[- ]ek|ek saath|all at once|khud (click|bhej|karna)|myself|mere phone se|manually)", re.I)
+WHENQ = re.compile(r"\b(kab tak|kab se|kab hoga|how soon|by when|when will)\b", re.I)
+RATINGQ = re.compile(r"\b(rating|stars?)\b", re.I)
+WHYQ = re.compile(r"^\s*(why|kyun|kyon)\b|\bwhy (should|would|skip|not)\b", re.I)
+WHATDO = re.compile(r"(kaise (work|kaam) kar(ega|egi|ta)|how (would|will) (it|this) work|what (exactly )?(would|will|do|can) you (do|actually do)|how (does|will) (it|this|that) work|what happens (next|after|now)|then what|kya karoge|kya karna (hoga|padega)|aage kya)", re.I)
 RECAP = re.compile(r"(what were you saying|what was (it|this|that) about|what (is|was) (the|your) (offer|point|idea)|remind me|kya keh rahe|kya bol rahe|kya baat thi|phir se batao)", re.I)
 PERFQ = re.compile(r"\b(views|calls|ctr|performance|numbers|how am i doing|kaisa chal)\b", re.I)
 DETAIL = re.compile(r"\b(abstract|exactly|details?|explain|more about|tell me more|what does it say|kya likha|samjhao|source|study|research)\b", re.I)
-COST = re.compile(r"\b(cost|price|charges?|fees?|paid|pay|kitna|kitne|paisa|paise|kharcha)\b", re.I)
-OBJECTION = re.compile(r"\b(but|usually|already|not sure|was working|were working|working for me|full|lekin|par|pata nahi|hmm+)\b", re.I)
+COST = re.compile(r"\b(cost|price|charges?|fees?|paid|pay|paisa|paise|kharcha|lagega kya|kitna (lagega|padega|hoga|dena)|kitne (ka|paise|rupay?e?))\b", re.I)
+OBJECTION = re.compile(r"\b(usually|already (doing|do|have)|not sure|was working|were working|working for me|always full|don'?t think|doubt|pata nahi|zaroorat nahi)\b", re.I)
 DECLINE = [r"^\s*no\b", r"^\s*nahi\b", r"no thanks", r"not now,? thanks", r"\bnope\b", r"maybe later"]
 HINDI = re.compile(r"\b(aap|aapka|aapke|hai|hain|kar|karo|kya|nahi|mein|mujhe|haan|theek|chahiye|bhej|kaise|kitna|hum|ji)\b", re.I)
 
@@ -71,7 +75,7 @@ def classify(msg: str, seen_count: int) -> str:
         return "thanks"
     if _any(SHOW, t):
         return "show"
-    if _any(COMMIT, t) and not re.search(r"\b(but|lekin|par|not sure|unsure|don'?t know|pata nahi|hmm+|no)\b", t, re.I):
+    if _any(COMMIT, t) and not re.search(r"\b(not sure|unsure|don'?t know|pata nahi|hmm+|no|mat)\b", t, re.I):
         return "commit"
     if _any(DECLINE, t):
         return "decline"
@@ -179,6 +183,8 @@ async def respond(store: Store, conv: Conversation, message: str, from_role: str
                      "binary_yes_no", "Merchant frustrated: apologise once, give a clear opt-out, no further pitch.")
     if label == "decline":
         return _end(conv, "Merchant declined the single ask; exiting gracefully rather than re-pitching.")
+    if label == "later" and conv.mode == "done":
+        return _end(conv, "Work is done and the merchant is signing off; closing the loop.")
     if label == "later":
         return _wait(conv, 3 * 3600, "Merchant asked for time / is busy; backing off 3 hours.")
 
@@ -212,20 +218,33 @@ async def respond(store: Store, conv: Conversation, message: str, from_role: str
                      "binary_yes_no", "Out-of-scope request politely declined; redirected to the open thread with one binary ask.")
 
     # ------------------------------------------------------------ commit / show -> action mode
+    if label == "commit" and conv.mode == "done" and "?" in message:
+        label = "question"
     if label in ("commit", "show") and not (label == "show" and not art.draft):
         if conv.mode == "done":
-            return _end(conv, "Work already executed; merchant acknowledgement — closing without a new ask.")
+            if not conv.acked:
+                conv.acked = True
+                return _send(conv, L("Already done ✅ — it's live. Nothing pending from your side.", "Ho chuka hai ✅ — live hai. Aapki taraf se kuch pending nahi."),
+                             "none", "Merchant re-confirmed after execution; one short acknowledgement, no new ask.")
+            return _end(conv, "Work already executed and acknowledged; closing without a new ask.")
         if label == "show" and conv.mode == "drafted":
             return _send(conv, L(f"That's the full draft above — happy to tweak anything. Reply CONFIRM and I'll {art.verb} it.",
                                  f"Upar wala hi poora draft hai — kuch badalna ho toh bataiye. CONFIRM bolein toh {art.verb} kar doon."),
                          "binary_confirm_cancel", "Merchant asked to see the draft again; pointed to it instead of repeating, one CONFIRM.")
+        will_be_done = label == "commit" and (conv.mode == "drafted" or not art.draft)
+        extra_parts = _answers(message, f, kind, conv, art, L, after_commit=True, done=will_be_done)
+        if not extra_parts and "?" in message:
+            extra_parts = [L("On your question: that isn't in the details I have, so I won't guess.",
+                             "Aapke sawaal pe: yeh detail mere paas nahi hai, isliye guess nahi karungi.")]
+        extra = " ".join(extra_parts)
+        extra = (" " + extra) if extra else ""
         if label == "commit" and (conv.mode == "drafted" or not art.draft):
             conv.mode = "done"
-            return _send(conv, L(f"Done ✅ {art.done_en}. Nothing else needed from you.", f"Ho gaya ✅ {art.done_hi}. Aapko kuch aur karne ki zaroorat nahi."),
-                         "none", "Merchant confirmed — executed immediately and closed the loop, no new ask.")
+            return _send(conv, L(f"Done ✅ {art.done_en}.{extra} Nothing else needed from you.", f"Ho gaya ✅ {art.done_hi}.{extra} Aapko kuch aur karne ki zaroorat nahi."),
+                         "none", "Merchant confirmed — executed immediately (answering their side question) and closed the loop, no new ask.")
         conv.mode = "drafted"
-        return _send(conv, L(f"Here's the draft — {what}:\n{art.draft}\nReply CONFIRM and I'll {art.verb} it today, or tell me what to change.",
-                             f"Yeh raha draft — {what}:\n{art.draft}\nCONFIRM bolein toh aaj hi {art.verb} kar doon, ya bataiye kya badalna hai."),
+        return _send(conv, L(f"Here's the draft — {what}:\n{art.draft}\n{extra.strip() + chr(10) if extra else ''}Reply CONFIRM and I'll {art.verb} it today, or tell me what to change.",
+                             f"Yeh raha draft — {what}:\n{art.draft}\n{extra.strip() + chr(10) if extra else ''}CONFIRM bolein toh aaj hi {art.verb} kar doon, ya bataiye kya badalna hai."),
                      "binary_confirm_cancel", "Merchant said yes — switched to action mode and handed over the finished artifact; one CONFIRM to publish.")
 
     # ------------------------------------------------------------ question / engaged
@@ -248,39 +267,75 @@ async def respond(store: Store, conv: Conversation, message: str, from_role: str
         nxt = L(f"Want me to send you the draft of {what}?" if art.draft else f"Shall I go ahead with {what}? Reply YES.",
                 f"{what} ka draft bhej doon?" if art.draft else f"{what} ke saath aage badhun? YES reply karein.")
         cta = "binary_yes_no"
-    if COST.search(message):
-        ans = _cost_answer(f, kind, L)
-    elif EFFORT.search(message):
-        ans = L(f"Almost none — I prepare {what} myself; you only read it and reply CONFIRM. Two minutes, max.",
-                f"Lagbhag kuch nahi — {what} main khud taiyaar karungi; aapko bas padh ke CONFIRM bolna hai. Do minute, bas.")
-    elif RECAP.search(message):
-        opener = next((t["body"] for t in conv.turns if t["from"] == "bot"), "")
-        sents = re.split(r"(?<=[.!?])\s+(?=[A-Z'\"])", opener)
-        core = " ".join(x for x in sents[:2] if "?" not in x).strip()
-        core = re.sub(r"^[^,]{1,30},\s*", "", core)  # drop the salutation
-        ans = L("Quick recap: ", "Short mein: ") + (core[0].upper() + core[1:] if core else "")
-    elif WHATDO.search(message):
-        if conv.mode == "drafted":
-            ans = L(f"Once you reply CONFIRM, I {art.verb} it — nothing else needed from you.", f"CONFIRM bolte hi main {art.verb} kar dungi — aapko kuch aur nahi karna.")
-            nxt = ""
-        elif conv.mode == "done":
-            ans = L("It's already done — nothing more needed from you.", "Yeh ho chuka hai — aapko kuch aur nahi karna.")
-        else:
-            ans = L(f"Simple: I write {what} from your own details, show it to you here first, and nothing goes out until you reply CONFIRM.",
-                    f"Simple hai: {what} main aapki details se likhungi, pehle yahin dikhaungi, aur aapke CONFIRM ke bina kuch nahi jayega.")
-    elif PERFQ.search(message) and f:
-        pa = fallback.perf_anchor(f)
-        ans = (pa[0].upper() + pa[1:].rstrip(".") + ".") if pa else ""
-    else:
-        ans = _detail(f, conv, full=bool(DETAIL.search(message))) if f else ""
-    pre = L("Fair point — you know your business best. ", "Sahi baat — aap apna business sabse achha jaante hain. ") \
-        if OBJECTION.search(message) and ans and not RECAP.search(message) and not re.match(r"^\s*hmm+\W*(ok|okay|fine)?\W*$", message, re.I) else ""
+    parts = _answers(message, f, kind, conv, art, L)
+    if conv.mode == "drafted" and WHATDO.search(message):
+        nxt = ""
+    if not parts and f:
+        if RECAP.search(message):
+            opener = next((t["body"] for t in conv.turns if t["from"] == "bot"), "")
+            sents = re.split(r"(?<=[.!?])\s+(?=[A-Z'\"])", opener)
+            core = re.sub(r"^[^,]{1,30},\s*", "", " ".join(x for x in sents[:2] if "?" not in x).strip())
+            parts = [L("Quick recap: ", "Short mein: ") + (core[0].upper() + core[1:] if core else "")]
+        elif WHYQ.search(message) or OBJECTION.search(message) or label == "engaged":
+            d = _detail(f, conv, full=bool(DETAIL.search(message)))
+            parts = [d] if d else []
+        elif label == "question":
+            parts = [L("Honestly, I don't have that detail in what's shared with me, so I won't guess.",
+                       "Sach kahun toh yeh detail mere paas nahi hai, isliye main guess nahi karungi.")]
+    ans = " ".join(x for x in parts if x)
+    pre = L("Fair point — you know your business best. ", "Sahi baat — aap apna business sabse achha jaante hain. ") if OBJECTION.search(message) and ans else ""
+    last_bot = next((t["body"] for t in reversed(conv.turns) if t["from"] == "bot"), "")
+    if nxt and nxt[:25].lower() in last_bot.lower():
+        nxt = L("Say the word and I'll share the draft." if art.draft and conv.mode == "pitch" else "", "Bolein toh draft bhej doon." if art.draft and conv.mode == "pitch" else "") \
+            if conv.mode == "pitch" else ""
     if nxt:
         nxt = nxt[0].upper() + nxt[1:]
     body = f"{pre}{ans} {nxt}".strip()
     if not body:
         return _wait(conv, 4 * 3600, "Nothing new worth saying; giving the merchant space instead of filler.")
     return _send(conv, body, cta, "Answered the merchant's actual question from context (no invented facts) and kept one clear next step.")
+
+
+def _answers(message: str, f, kind: str, conv: Conversation, art, L, after_commit: bool = False, done: bool = False) -> list[str]:
+    """Answer every recognisable question in the message (merchants often bundle a yes with 1-2 questions)."""
+    out: list[str] = []
+    what = L(art.what_en, art.what_hi)
+    if WHATDO.search(message) and not after_commit:
+        if conv.mode == "drafted":
+            out.append(L(f"Once you reply CONFIRM, I {art.verb} it — nothing else needed from you.", f"CONFIRM bolte hi main {art.verb} kar dungi — aapko kuch aur nahi karna."))
+        elif conv.mode == "done":
+            out.append(L("It's already done — nothing more needed from you.", "Yeh ho chuka hai — aapko kuch aur nahi karna."))
+        else:
+            out.append(L(f"Simple: I write {what} from your own details, show it to you here first, and nothing goes out until you reply CONFIRM.",
+                         f"Simple hai: {what} main aapki details se likhungi, pehle yahin dikhaungi, aur aapke CONFIRM ke bina kuch nahi jayega."))
+    done = done or conv.mode == "done"
+    if WHENQ.search(message):
+        out.append(L("It's already out." if done else "Today — the moment you reply CONFIRM.", "Ho chuka hai." if done else "Aaj hi — jaise hi aap CONFIRM bolenge."))
+    if EFFORT.search(message) and done:
+        out.append(L("It took none of your time — I handled the sending.", "Aapka koi time nahi laga — bhejne ka kaam maine sambhala."))
+    elif EFFORT.search(message):
+        out.append(L("Your time: almost none — I prepare it and handle the sending; you only read it and reply CONFIRM.",
+                     "Aapka time: lagbhag zero — main taiyaar karke bhejne ka kaam bhi karungi; aapko bas padh ke CONFIRM bolna hai."))
+    if AUTOQ.search(message) and done:
+        out.append(L(f"No one-by-one sending from your phone — I {'sent' if art.verb == 'send' else 'published'} it in one go.",
+                     f"Aapko phone se ek-ek ko nahi bhejna pada — maine ek saath {art.verb} kar diya."))
+    elif AUTOQ.search(message):
+        out.append(L(f"No one-by-one sending from your phone — once you CONFIRM, I {art.verb} it in one go.",
+                     f"Aapko apne phone se ek-ek ko nahi bhejna — CONFIRM ke baad main ek saath {art.verb} kar dungi."))
+    if COST.search(message):
+        out.append(_cost_answer(f, kind, L))
+    if RATINGQ.search(message):
+        out.append(L("I don't have your star rating in the data shared with me, so I won't quote one.",
+                     "Aapki star rating mere data mein nahi hai, isliye main koi number nahi bolungi."))
+    elif PERFQ.search(message) and f:
+        pa = fallback.perf_anchor(f)
+        if pa:
+            out.append(pa[0].upper() + pa[1:].rstrip(".") + ".")
+    if DETAIL.search(message) and f and not after_commit:
+        d = _detail(f, conv, full=True)
+        if d:
+            out.append(d)
+    return out
 
 
 def _clean_answer(msg: str) -> str:
