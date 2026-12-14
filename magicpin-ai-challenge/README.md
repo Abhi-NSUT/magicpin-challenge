@@ -10,7 +10,8 @@ Every message is grounded in a **fact sheet** built from the 4 contexts (`vera/f
    - **Auto-reply** (canned phrases in English and Hindi, or the same text seen twice; counted per merchant across conversations): one note for the owner, then wait 24 h, then end.
    - **Explicit opt-out**: end and suppress future messages.
    - **Abuse**: apologise once and offer STOP, then end.
-   - **Commit** ("ok let's do it", "haan karo"): switch to action mode with a drafted artifact and a CONFIRM CTA. Never asks a qualifying question.
+   - **Commit** ("ok let's do it", "haan karo"): switch to action mode and paste the finished artifact itself (`vera/drafts.py`: patient WhatsApp, recall note with batch numbers, match-night post, review reply), built only from context, with one CONFIRM. CONFIRM executes and closes the loop; "thanks" afterwards ends the conversation. Hesitation ("not sure…") is never read as a yes.
+   - **Questions** get real answers: "what does the study say" returns the digest's source, trial size and summary; cost questions get the actual renewal amount or a plain "no extra charge"; pushback is acknowledged before the data.
    - **Off-topic** (GST, loans): decline politely and go back to the open thread.
    - **Customer slot pick** ("1" or "2"): booked.
 

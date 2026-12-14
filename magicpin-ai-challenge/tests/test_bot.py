@@ -200,3 +200,31 @@ def test_head_and_root_for_uptime_monitors():
     c = TestClient(app)
     assert c.head("/v1/healthz").status_code == 200
     assert c.get("/").status_code == 200 and c.head("/").status_code == 200
+
+
+def _open(client, data, tid):
+    push_trigger(client, data["triggers"][tid])
+    a = client.post("/v1/tick", json={"now": "2026-04-26T10:00:00Z", "available_triggers": [tid]}).json()["actions"][0]
+
+    def say(msg, turn):
+        return client.post("/v1/reply", json={"conversation_id": a["conversation_id"], "merchant_id": a["merchant_id"], "customer_id": None,
+                                              "from_role": "merchant", "message": msg, "received_at": "x", "turn_number": turn}).json()
+    return say
+
+
+def test_yes_shows_real_draft_then_confirm_executes_then_thanks_ends(client, data):
+    say = _open(client, data, "trg_018_supply_atorvastatin_recall")
+    r = say("yes please", 2)
+    assert r["action"] == "send" and "AT2024-1102" in r["body"] and "CONFIRM" in r["body"]  # the artifact itself, built from payload
+    r = say("confirm", 3)
+    assert r["action"] == "send" and r["cta"] == "none" and ("Done" in r["body"] or "Ho gaya" in r["body"])
+    assert say("thanks", 4)["action"] == "end"
+
+
+def test_hesitation_is_not_a_yes_and_questions_get_answers(client, data):
+    say = _open(client, data, "trg_014_seasonal_acquisition_dip_powerhouse")
+    r = say("hmm not sure, ads were working for me", 2)
+    assert r["action"] == "send" and "Here's the draft" not in r["body"] and "Fair point" in r["body"]
+    say2 = _open(client, data, "trg_001_research_digest_dentists")
+    r = say2("What does the abstract say exactly?", 2)
+    assert "2,100" in r["body"] and "38%" in r["body"]

@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import re
 
-from . import fallback
-from .facts import build_facts, numbers_in
+from . import drafts, fallback
+from .facts import Facts, build_facts, humanize, merchant_language, num, numbers_in
 from .llm import llm
 from .store import Conversation, Store
 
@@ -31,6 +31,12 @@ LATER = [r"\blater\b", r"\bbusy\b", r"baad mein", r"in a meeting", r"not now", r
          r"after (some ?time|an hour)", r"give me (some )?time"]
 OFF_TOPIC = [r"\bgst\b", r"income tax", r"\bitr\b", r"\bloan\b", r"\bvisa\b", r"electricity bill", r"insurance claim", r"\bcibil\b",
              r"\bpassport\b", r"\baadhaar\b", r"\bpan card\b", r"\bcricket score\b", r"\bstock (tip|market)\b", r"\baccountant\b", r"\bca\b"]
+THANKS = re.compile(r"^\s*(ok(ay)?\s*)?(thanks|thank you|thx|ty|shukriya|dhanyavaad|dhanyawad)( (so much|a lot|ji))?[\s!.🙏👍]*$", re.I)
+SHOW = [r"what (would|will|does) (it|this|that|the [\w ]+?) look like", r"\bshow me\b", r"send (me )?(the )?draft", r"share (the )?draft",
+        r"\bdikhao\b", r"kaisa dikhega", r"\bsee the draft\b"]
+DETAIL = re.compile(r"\b(abstract|exactly|details?|explain|more about|tell me more|what does it say|kya likha|samjhao|source|study|research)\b", re.I)
+COST = re.compile(r"\b(cost|price|charges?|fees?|paid|pay|kitna|kitne|paisa|paise|kharcha)\b", re.I)
+OBJECTION = re.compile(r"\b(but|usually|already|not sure|was working|were working|working for me|full|lekin|par|pata nahi|hmm+)\b", re.I)
 DECLINE = [r"^\s*no\b", r"^\s*nahi\b", r"no thanks", r"not now,? thanks", r"\bnope\b", r"maybe later"]
 HINDI = re.compile(r"\b(aap|aapka|aapke|hai|hain|kar|karo|kya|nahi|mein|mujhe|haan|theek|chahiye|bhej|kaise|kitna|hum|ji)\b", re.I)
 
@@ -57,7 +63,11 @@ def classify(msg: str, seen_count: int) -> str:
         return "off_topic"
     if _any(LATER, t):
         return "later"
-    if _any(COMMIT, t) and not re.search(r"\b(but|lekin|par)\b", t, re.I):
+    if THANKS.match(t):
+        return "thanks"
+    if _any(SHOW, t):
+        return "show"
+    if _any(COMMIT, t) and not re.search(r"\b(but|lekin|par|not sure|unsure|don'?t know|pata nahi|hmm+|no)\b", t, re.I):
         return "commit"
     if _any(DECLINE, t):
         return "decline"
@@ -73,29 +83,6 @@ def reply_language(msg: str, default_hinglish: bool) -> bool:
     if len((msg or "").split()) >= 4 and hits == 0:
         return False
     return default_hinglish
-
-
-ARTIFACTS = {  # kind -> (english, hinglish) of what Vera has prepared
-    "research_digest": ("the abstract summary + a patient-education WhatsApp draft", "abstract summary + patient-education WhatsApp draft"),
-    "regulation_change": ("a 5-point audit checklist for your setup", "aapke setup ka 5-point audit checklist"),
-    "supply_alert": ("the affected-customer list + a replacement message for them", "affected customers ki list + unke liye replacement message"),
-    "cde_opportunity": ("your seat request", "aapki seat request"),
-    "perf_dip": ("the offer post to lift calls", "calls badhane wala offer post"),
-    "perf_spike": ("a follow-up post on the same theme", "same theme pe follow-up post"),
-    "seasonal_perf_dip": ("a member check-in message", "member check-in message"),
-    "renewal_due": ("your renewal", "aapka renewal"),
-    "winback_eligible": ("your plan restart + a win-back message to lapsed customers", "plan restart + lapsed customers ke liye win-back message"),
-    "festival_upcoming": ("a festival package plan", "festival package plan"),
-    "ipl_match_today": ("a match-time delivery post", "match-time delivery post"),
-    "review_theme_emerged": ("public replies for those reviews", "un reviews ke public replies"),
-    "milestone_reached": ("a review-request message for your regulars", "regulars ke liye review-request message"),
-    "active_planning_intent": ("the Google post + WhatsApp version", "Google post + WhatsApp version"),
-    "gbp_unverified": ("your Google verification request", "aapki Google verification request"),
-    "competitor_opened": ("a Google post on what sets you apart", "aapki unique strength wala Google post"),
-    "category_seasonal": ("a 'summer essentials' list for your regulars", "regulars ke liye 'summer essentials' list"),
-    "curious_ask_due": ("a Google post from your answer", "aapke jawab se Google post"),
-    "dormant_with_vera": ("a quick profile refresh (post + offer)", "quick profile refresh (post + offer)"),
-}
 
 
 def _ctx(store: Store, conv: Conversation):
@@ -145,7 +132,7 @@ async def respond(store: Store, conv: Conversation, message: str, from_role: str
 
     category, merchant, trigger, customer = _ctx(store, conv)
     sal = _salutation(merchant)
-    default_hi = bool(category) and "hi" in ((merchant.get("identity") or {}).get("languages") or []) and "hindi" in ((category.get("voice") or {}).get("code_mix", ""))
+    default_hi = bool(category and merchant) and merchant_language(merchant, category) == "hinglish"
     hi = reply_language(message, default_hi)
     L = lambda en, h: h if hi else en  # noqa: E731
     label = classify(message, ms.seen_messages[norm])
@@ -185,58 +172,119 @@ async def respond(store: Store, conv: Conversation, message: str, from_role: str
     if label == "later":
         return _wait(conv, 3 * 3600, "Merchant asked for time / is busy; backing off 3 hours.")
 
+    f = build_facts(category, merchant, trigger, customer) if merchant else None
+    art = drafts.build_artifact(f) if f else drafts.Artifact("the profile update", "profile update", None, "it's done", "ho gaya")
+    what = L(art.what_en, art.what_hi)
+
+    # ------------------------------------------------------------ thanks / acknowledgement
+    if label == "thanks":
+        if conv.mode == "done":
+            return _end(conv, "Merchant thanked after the work was done; closing the loop without another pitch.")
+        return _wait(conv, 4 * 3600, "Merchant acknowledged without committing; giving space instead of re-pitching.")
+
     # ------------------------------------------------------------ off-topic
     if label == "off_topic":
         conv.offtopic_count += 1
-        art = ARTIFACTS.get(kind, ("the profile update", "profile update"))
         if conv.offtopic_count >= 2:
             return _wait(conv, 6 * 3600, "Second off-topic ask in a row; not forcing the thread — backing off.")
-        return _send(conv, L(f"That one's outside what I can help with — your CA is the right person for it. Coming back to {art[0]}: shall I go ahead? Reply YES.",
-                             f"Yeh mere scope ke bahar hai — iske liye aapke CA sahi rahenge. Wapas {art[1]} pe: aage badhun? YES reply kijiye."),
+        tax = re.search(r"\b(gst|tax|itr|ca|accountant)\b", message, re.I)
+        lead = L("That one's outside what I can help with — " + ("your CA is the right person for it. " if tax else "someone who handles that directly is better placed. "),
+                 "Yeh mere scope ke bahar hai — " + ("iske liye aapke CA sahi rahenge. " if tax else "iske liye us kaam ke expert sahi rahenge. "))
+        if conv.mode == "drafted":
+            return _send(conv, lead + L(f"Back to {what}: the draft is ready — reply CONFIRM and I'll {art.verb} it.",
+                                        f"Wapas {what} pe: draft ready hai — CONFIRM bolein toh {art.verb} kar doon."),
+                         "binary_confirm_cancel", "Out-of-scope request declined; pointed back to the pending draft with one CONFIRM.")
+        if conv.mode == "done":
+            return _send(conv, lead + L(f"Your {art.what_en.removeprefix('the ').removeprefix('your ')} is already done, so nothing is pending from you.",
+                                        f"Aapka {art.what_hi} ho chuka hai, aapki taraf se kuch pending nahi."),
+                         "none", "Out-of-scope request declined; confirmed nothing pending.")
+        return _send(conv, lead + L(f"Back to {what}: shall I go ahead? Reply YES.", f"Wapas {what} pe: aage badhun? YES reply kijiye."),
                      "binary_yes_no", "Out-of-scope request politely declined; redirected to the open thread with one binary ask.")
 
-    # ------------------------------------------------------------ commit -> action mode
-    if label == "commit":
-        conv.mode = "action"
-        art = ARTIFACTS.get(kind, ("your Google profile refresh (post + offer)", "aapka Google profile refresh (post + offer)"))
-        offer = next((o["title"] for o in merchant.get("offers") or [] if o.get("status") == "active"), None)
-        anchor = L(f" built around your '{offer}'", f" aapke '{offer}' ke around") if offer and kind not in ("regulation_change", "supply_alert", "renewal_due", "gbp_unverified") else ""
-        already = sum(1 for t in conv.turns if t["from"] == "bot" and ("CONFIRM" in t["body"] or "ho gaya" in t["body"] or "Done" in t["body"]))
-        if already:
-            return _send(conv, L(f"Done ✅ {art[0][0].upper() + art[0][1:]} is live/sent. I'll share the first results in 48 hours — nothing else needed from you.",
-                                 f"Ho gaya ✅ {art[1]} live/sent hai. 48 ghante mein pehle results share karungi — aapko kuch aur karne ki zaroorat nahi."),
-                         "none", "Merchant confirmed; executed and closed the loop with a concrete follow-up, no new ask.")
-        return _send(conv, L(f"Great — on it. I've drafted {art[0]}{anchor}; sending it here next for a quick look. Reply CONFIRM and I'll publish it.",
-                             f"Badhiya — kaam shuru. Maine {art[1]}{anchor} draft kar diya hai; abhi yahin bhej rahi hoon. CONFIRM bolein toh publish kar doon."),
-                     "binary_confirm_cancel", "Explicit intent detected — switched from pitch to action mode immediately; no qualifying questions.")
+    # ------------------------------------------------------------ commit / show -> action mode
+    if label in ("commit", "show") and not (label == "show" and not art.draft):
+        if conv.mode == "done":
+            return _end(conv, "Work already executed; merchant acknowledgement — closing without a new ask.")
+        if label == "show" and conv.mode == "drafted":
+            return _send(conv, L(f"That's the full draft above — happy to tweak anything. Reply CONFIRM and I'll {art.verb} it.",
+                                 f"Upar wala hi poora draft hai — kuch badalna ho toh bataiye. CONFIRM bolein toh {art.verb} kar doon."),
+                         "binary_confirm_cancel", "Merchant asked to see the draft again; pointed to it instead of repeating, one CONFIRM.")
+        if label == "commit" and (conv.mode == "drafted" or not art.draft):
+            conv.mode = "done"
+            return _send(conv, L(f"Done ✅ {art.done_en}. Nothing else needed from you.", f"Ho gaya ✅ {art.done_hi}. Aapko kuch aur karne ki zaroorat nahi."),
+                         "none", "Merchant confirmed — executed immediately and closed the loop, no new ask.")
+        conv.mode = "drafted"
+        return _send(conv, L(f"Here's the draft — {what}:\n{art.draft}\nReply CONFIRM and I'll {art.verb} it today, or tell me what to change.",
+                             f"Yeh raha draft — {what}:\n{art.draft}\nCONFIRM bolein toh aaj hi {art.verb} kar doon, ya bataiye kya badalna hai."),
+                     "binary_confirm_cancel", "Merchant said yes — switched to action mode and handed over the finished artifact; one CONFIRM to publish.")
 
     # ------------------------------------------------------------ question / engaged
     if llm.enabled and merchant:
         res = await _llm_reply(conv, message, category, merchant, trigger, customer, hi)
         if res:
             return _send(conv, res["body"], res.get("cta", "open_ended"), res.get("rationale", "Answered from context and advanced one step."))
-    art = ARTIFACTS.get(kind, ("a quick profile refresh (post + offer)", "quick profile refresh (post + offer)"))
-    fact = _key_fact(category, merchant, trigger, customer, conv)
-    if label == "question":
-        body = L(f"Good question. What I can see from your data: {fact} Next step from my side is {art[0]} — want me to go ahead?",
-                 f"Achha sawaal. Aapke data se: {fact} Mera next step: {art[1]} — aage badhun?")
+    if f and kind == "curious_ask_due" and label == "engaged" and conv.mode == "pitch" and len(message.split()) <= 12:
+        conv.mode = "drafted"
+        post = drafts.curious_post(f, _clean_answer(message))
+        return _send(conv, L(f"Love it — here's a Google post from your answer:\n{post}\nReply CONFIRM and I'll publish it today.",
+                             f"Badhiya — aapke jawab se Google post:\n{post}\nCONFIRM bolein toh aaj hi publish kar doon."),
+                     "binary_confirm_cancel", "Merchant answered the curious ask; turned it straight into a ready post (reciprocity delivered).")
+    if conv.mode == "drafted":
+        nxt = L(f"Reply CONFIRM and I'll {art.verb} it.", f"CONFIRM bolein toh {art.verb} kar doon.")
+        cta = "binary_confirm_cancel"
+    elif conv.mode == "done":
+        nxt, cta = "", "none"
     else:
-        body = L(f"Noted. {fact} I can have {art[0]} ready today — reply YES and I'll send it.",
-                 f"Noted. {fact} {art[1]} aaj hi ready kar sakti hoon — YES reply karein, bhej dungi.")
-    return _send(conv, body, "binary_yes_no", "Merchant engaged; answered with a verifiable fact and moved to one concrete next step.")
+        nxt = L(f"Want me to send you the draft of {what}?" if art.draft else f"Shall I go ahead with {what}? Reply YES.",
+                f"{what} ka draft bhej doon?" if art.draft else f"{what} ke saath aage badhun? YES reply karein.")
+        cta = "binary_yes_no"
+    if COST.search(message):
+        ans = _cost_answer(f, kind, L)
+    else:
+        ans = _detail(f, conv, full=bool(DETAIL.search(message))) if f else ""
+    pre = L("Fair point — you know your business best. ", "Sahi baat — aap apna business sabse achha jaante hain. ") if OBJECTION.search(message) else ""
+    if not ans and not pre:
+        ans = L("Happy to explain.", "Zaroor batati hoon.")
+    if nxt:
+        nxt = nxt[0].upper() + nxt[1:]
+    body = f"{pre}{ans} {nxt}".strip()
+    return _send(conv, body, cta, "Answered the merchant's actual question from context (no invented facts) and kept one clear next step.")
 
 
-def _key_fact(category: dict, merchant: dict, trigger: dict, customer: dict | None, conv: Conversation) -> str:
-    if not merchant:
-        return ""
-    f = build_facts(category, merchant, trigger, customer)
-    if f.digest_item and f.digest_item.get("summary"):
-        cand = fallback.first_sentence(f.digest_item["summary"])
-    else:
-        cand = fallback.perf_anchor(f)
-    if any(cand and cand in b for b in conv.bot_bodies):
-        cand = fallback.perf_anchor(f) if cand != fallback.perf_anchor(f) else ""
-    return cand
+def _clean_answer(msg: str) -> str:
+    t = re.sub(r"^\s*(mostly|mainly|probably|definitely|i think|it'?s|its|this week|is hafte|zyada(tar)?)\s*[:,-]?\s*", "", msg.strip(), flags=re.I)
+    t = re.sub(r"\s*(this week|is hafte|lately|these days)\s*[.!]*$", "", t, flags=re.I)
+    return t or msg.strip()
+
+
+def _cost_answer(f: Facts | None, kind: str, L) -> str:
+    if f and kind == "renewal_due" and f.payload.get("renewal_amount"):
+        plan = f.payload.get("plan") or f.sub.get("plan") or ""
+        return L(f"The renewal is ₹{num(f.payload['renewal_amount'])} for your {plan} plan.", f"Renewal aapke {plan} plan ke liye ₹{num(f.payload['renewal_amount'])} hai.")
+    return L("There's no extra charge for this — drafting and posting it is part of what I do on your profile.",
+             "Iska koi extra charge nahi hai — draft aur post karna aapke profile ke kaam ka hissa hai.")
+
+
+def _detail(f: Facts, conv: Conversation, full: bool = False) -> str:
+    cands: list[str] = []
+    d = f.digest_item
+    if full and d and d.get("summary"):
+        bits = [x for x in (d.get("source"), f"{num(d['trial_n'])}-patient trial" if d.get("trial_n") else None,
+                            humanize(d["patient_segment"]) if d.get("patient_segment") else None) if x]
+        return ((" · ".join(bits) + " — ") if bits else "") + d["summary"].strip().rstrip(".") + "." + \
+            (f" Recommended action: {d['actionable'].strip().rstrip('.')}." if d.get("actionable") else "")
+    if d and d.get("summary"):
+        cands.append(d["summary"].strip().rstrip(".") + "." + (f" ({d['source']})" if d.get("source") else ""))
+        if d.get("actionable"):
+            cands.append("Recommended action: " + d["actionable"].strip().rstrip(".") + ".")
+    pa = fallback.perf_anchor(f)
+    if pa:
+        cands.append(pa[0].upper() + pa[1:].rstrip(".") + ".")
+    sent = " ".join(conv.bot_bodies)
+    for c in cands:
+        if c[:60] not in sent:
+            return c
+    return ""
 
 
 async def _respond_customer(conv: Conversation, label: str, message: str, trigger: dict, merchant: dict, customer: dict | None) -> dict:

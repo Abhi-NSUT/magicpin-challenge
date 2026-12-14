@@ -91,8 +91,9 @@ def b_research(f: Facts):
         cohort = H(f, f" That's directly relevant to the {num(f.agg['high_risk_adult_count'])} high-risk adults on your patient list.",
                    f" Aapke {num(f.agg['high_risk_adult_count'])} high-risk adult patients ke liye seedha relevant hai.")
     n = f" ({num(d['trial_n'])}-patient trial)" if d.get("trial_n") else ""
-    hook = H(f, f"new in {d.get('source')}{n}: {d.get('title')}. {first_sentence(d.get('summary', ''))}{cohort}",
-             f"{d.get('source')} mein naya item{n}: {d.get('title')}. {first_sentence(d.get('summary', ''))}{cohort}")
+    gist = first_sentence(d.get("summary", "")) or f"{d.get('title')}."
+    hook = H(f, f"one item from {d.get("source")} worth your 2 minutes{n}: {gist}{cohort}",
+             f"{d.get('source')} mein aapke kaam ka ek item{n}: {gist}{cohort}")
     cta = H(f, "Want me to pull the abstract and draft a patient-friendly WhatsApp you can share?",
             "Kya main abstract nikaal ke ek patient-friendly WhatsApp draft kar doon jo aap share kar sakein?")
     return hook, cta, "binary_yes_no", f"Research digest item {d.get('id')} with source citation; tied to merchant cohort where available."
@@ -123,11 +124,18 @@ def b_supply(f: Facts):
     batches = ", ".join(pl.get("affected_batches") or [])
     mol = pl.get("molecule", "the affected molecule")
     rx = f.agg.get("chronic_rx_count")
-    reach = H(f, f" You have {num(rx)} chronic-Rx customers — some may be holding these strips.", f" Aapke {num(rx)} chronic-Rx customers hain — kuch ke paas yeh strips ho sakti hain.") if rx else ""
-    hook = H(f, f"urgent: {d.get('title') or 'voluntary recall'} ({d.get('source', 'alert')}). {mol.title()} batches {batches} from {pl.get('manufacturer', 'the manufacturer')} are affected.{reach}",
-             f"urgent: {d.get('title') or 'voluntary recall'} ({d.get('source', 'alert')}). {mol.title()} ke batches {batches} ({pl.get('manufacturer', '')}) affected hain.{reach}")
-    cta = H(f, f"Want me to pull the list of customers who bought {mol} and draft the replacement message for them?",
-            f"Kya main {mol} lene wale customers ki list nikaal ke unke liye replacement message draft kar doon?")
+    summ = (d.get("summary") or "").lower()
+    why = " for sub-potency" if "sub-potency" in summ else ""
+    why_hi = " sub-potency ke liye" if "sub-potency" in summ else ""
+    risk = H(f, " No patient-safety risk, but customers must be informed and offered a replacement.",
+             " Patient safety risk nahi hai, par customers ko inform karke replacement dena zaroori hai.") if "no safety risk" in summ else ""
+    src = f" ({d['source']})" if d.get("source") else ""
+    mfr = pl.get("manufacturer")
+    reach = H(f, f" You have {num(rx)} chronic-Rx customers on your repeat list.", f" Aapke repeat list pe {num(rx)} chronic-Rx customers hain.") if rx else ""
+    hook = H(f, f"urgent recall{src}: {mol} batches {batches}" + (f" from {mfr}" if mfr else "") + f" have been flagged{why}.{risk}{reach}",
+             f"urgent recall{src}: {mol} ke batches {batches}" + (f" ({mfr})" if mfr else "") + f"{why_hi} flag hue hain.{risk}{reach}")
+    cta = H(f, f"Want me to pull everyone who got these batches and draft their WhatsApp note plus the replacement-pickup steps?",
+            f"Kya main in batches wale customers ki list nikaal ke unka WhatsApp note aur replacement-pickup steps draft kar doon?")
     return hook, cta, "binary_yes_no", "Batch-level recall alert; urgency 5; offers to do the customer outreach work."
 
 
@@ -222,12 +230,18 @@ def b_seasonal_dip(f: Facts):
     beat = next((b for b in f.category.get("seasonal_beats") or [] if "Apr" in b.get("month_range", "")), None)
     dip = H(f, f"{pl.get('metric', 'views')} are down {pct(abs(pl.get('delta_pct', 0)))} this week — that's the expected seasonal pattern, not something you did.",
             f"{pl.get('metric', 'views')} is hafte {pct(abs(pl.get('delta_pct', 0)))} kam hain — yeh seasonal pattern hai, aapki galti nahi.")
-    if beat:
-        dip += H(f, f" ({beat['month_range']}: {beat['note']}.)", f" ({beat['month_range']}: {beat['note']}.)")
+    d = f.digest_item or {}
+    act = (d.get("actionable") or "").strip().rstrip(".")
+    if act and "ad" in (d.get("summary") or "").lower():
+        dip += H(f, f" Most operators overspend on ads in this window — the smarter move: {act[0].lower() + act[1:]}.",
+                 f" Is window mein zyada log ads pe overspend karte hain — behtar move: {act[0].lower() + act[1:]}.")
+    elif beat:
+        dip += H(f, f" {beat['month_range']} is {beat['note'][0].lower() + beat['note'][1:]}.", f" {beat['month_range']}: {beat['note']}.")
     members = f.agg.get("total_active_members")
-    focus = H(f, f" Better use of this month: keep your {num(members)} active members coming." if members else " Better use of this month: retention over acquisition.",
-              f" Is mahine focus: aapke {num(members)} active members ko retain karna." if members else " Is mahine focus retention pe.")
-    cta = H(f, "Want me to draft a member check-in message instead of spending on ads?", "Ads pe kharch ki jagah ek member check-in message draft kar doon?")
+    focus = H(f, f" Till then, your {num(members)} active members are the priority." if members else " Till then, retention is the priority.",
+              f" Tab tak focus aapke {num(members)} active members pe." if members else " Tab tak focus retention pe.")
+    cta = H(f, "Want me to draft a member check-in challenge to keep them coming through the dip?",
+            "Unhe dip ke dauraan regular rakhne ke liye ek member check-in challenge draft kar doon?")
     return dip + focus, cta, "binary_yes_no", "Seasonal dip reframed with category seasonal beat; contrarian judgment (retention > acquisition)."
 
 
@@ -309,12 +323,10 @@ def b_festival(f: Facts):
             hook = when + "."
     else:
         hook = H(f, "festival season is the next demand window for your category", "festival season aapki category ka agla demand window hai")
-        if beat:
-            hook += f" ({beat['month_range']}: {beat['note']})"
         hook += "."
-        beat = None
     if beat:
-        hook += f" ({beat['month_range']}: {beat['note']}.)"
+        note = beat["note"].rstrip(".")
+        hook += H(f, f" {beat['month_range']} is the {note[0].lower() + note[1:]}.", f" {beat['month_range']}: {note}.")
     o = f.best_offer()
     cta = H(f, f"Want me to block a date to draft a festival package around '{o}'?" if o else "Want me to draft a festival plan?",
             f"'{o}' ke around festival package draft karne ke liye date block kar doon?" if o else "Festival plan draft kar doon?")
@@ -331,19 +343,30 @@ def b_ipl(f: Facts):
         when = f"{h - 12 if h > 12 else h}:{tm.group(2)}{'pm' if h >= 12 else 'am'}"
     hook = H(f, f"{pl.get('match', 'IPL match')} today{' at ' + when if when else ''}, {pl.get('venue', '')}.",
              f"aaj {pl.get('match', 'IPL match')}{' ' + when + ' baje' if when else ''}, {pl.get('venue', '')}.")
-    dig = f.digest_by_kind("seasonal")
+    d = f.digest_item or {}
+    summ = d.get("summary") or ""
+    down = re.search(r"down (\d+)%", summ)
+    up = re.search(r"\+(\d+)%", summ)
+    o = f.best_offer()
     if pl.get("is_weeknight") is False:
-        hook += H(f, " My honest take: weekend home matches have underperformed weeknight ones"
-                     + (f" ({dig['source']})" if dig and "IPL" in dig.get("title", "") else "") + ", so I'd skip a dine-in discount tonight.",
-                  " Meri honest raay: weekend home matches weeknight se kam chale hain"
-                     + (f" ({dig['source']})" if dig and "IPL" in dig.get("title", "") else "") + ", toh aaj dine-in discount skip karein.")
-        o = f.best_offer()
-        cta = H(f, f"Want me to push '{o}' for delivery during the match instead?" if o else "Want me to push a delivery-only post for the match instead?",
-                f"Uski jagah match ke time delivery ke liye '{o}' push kar doon?" if o else "Uski jagah match ke time delivery-only post kar doon?")
+        if down:
+            hook += H(f, f" Heads-up: on weekend match nights people watch at home — Saturday IPL games pull restaurant covers down {down.group(1)}%"
+                         + (f", while weeknight games add +{up.group(1)}%" if up else "") + ". So skip the dine-in promo tonight.",
+                      f" Ek zaroori baat: weekend match pe log ghar pe dekhte hain — Saturday IPL games pe restaurant covers {down.group(1)}% neeche jaate hain"
+                         + (f", weeknight games pe +{up.group(1)}%" if up else "") + ". Toh aaj dine-in promo skip karein.")
+        else:
+            hook += H(f, " Weekend matches tend to keep people home, so I'd skip a dine-in promo tonight.",
+                      " Weekend match pe log ghar pe dekhte hain, toh aaj dine-in promo skip karein.")
+        cta = H(f, f"Want me to run '{o}' as a delivery-only match special instead — Google post + WhatsApp broadcast, live in 10 min?" if o
+                   else "Want me to set up a delivery-only match special instead — Google post + WhatsApp broadcast, live in 10 min?",
+                f"Uski jagah '{o}' ko delivery-only match special bana doon — Google post + WhatsApp broadcast, 10 min mein live?" if o
+                   else "Uski jagah delivery-only match special bana doon — Google post + WhatsApp broadcast, 10 min mein live?")
     else:
-        o = f.best_offer()
-        cta = H(f, f"Want me to post a match-night '{o}' update before the toss?" if o else "Want me to post a match-night update?",
-                f"Toss se pehle match-night '{o}' post kar doon?" if o else "Match-night post kar doon?")
+        if up:
+            hook += H(f, f" Weeknight IPL games lift restaurant covers +{up.group(1)}% — tonight is worth a push.",
+                      f" Weeknight IPL games pe restaurant covers +{up.group(1)}% badhte hain — aaj push karna banta hai.")
+        cta = H(f, f"Want me to post a match-night '{o}' combo before the toss — live in 10 min?" if o else "Want me to post a match-night combo before the toss — live in 10 min?",
+                f"Toss se pehle match-night '{o}' combo post kar doon — 10 min mein live?" if o else "Toss se pehle match-night combo post kar doon — 10 min mein live?")
     _ = t
     return hook, cta, "binary_yes_no", "IPL match-day with data-backed judgment on weekend vs weeknight."
 
@@ -549,13 +572,17 @@ def c_lapsed(f: Facts):
     focus = ""
     if pl.get("previous_focus"):
         months = pl.get("previous_membership_months")
-        focus = CH(f, f" Your {humanize(pl['previous_focus'])} progress" + (f" from {months} months with us" if months else "") + " is worth protecting.",
-                   f" Aapka {humanize(pl['previous_focus'])} progress" + (f" ({months} mahine ka)" if months else "") + " bachaana zaroori hai.")
-    offer = CH(f, f" {o} is open for you if you'd like to restart." if o else "", f" Restart karna ho toh {o} available hai." if o else "")
+        focus = CH(f, f" Your {months} months with us built real momentum on your {humanize(pl['previous_focus'])} goal." if months
+                      else f" Your {humanize(pl['previous_focus'])} goal is still very doable.",
+                   f" Aapke {months} mahine ki mehnat se {humanize(pl['previous_focus'])} goal pe achha momentum bana tha." if months
+                      else f" Aapka {humanize(pl['previous_focus'])} goal abhi bhi poora ho sakta hai.")
+    offer = CH(f, f" Our '{o}' offer is open for you if you'd like to restart." if o else "", f" Restart karna ho toh '{o}' offer aapke liye open hai." if o else "")
+    if f.cat in ("gyms", "salons") and pl.get("days_since_last_visit"):
+        gap = gap.rstrip(".") + CH(f, " — happens to most members, no judgment.", " — sabke saath hota hai, koi baat nahi.")
     if f.cat in ("pharmacies", "restaurants"):
         cta = CH(f, "Reply YES and we'll share the details.", "YES reply karein, hum details bhej denge.")
     else:
-        cta = CH(f, "Reply YES and we'll hold a slot for you this week.", "YES reply karein, hum is hafte aapke liye slot hold kar lenge.")
+        cta = CH(f, "Reply YES and we'll hold a slot for you this week — no commitment.", "YES reply karein, hum is hafte aapke liye slot hold kar lenge — koi commitment nahi.")
     return (gap + focus + offer).strip(), cta, "binary_yes_no", "Lapsed customer win-back with real gap + offer; no guilt, single YES."
 
 
@@ -606,12 +633,18 @@ def c_trial(f: Facts):
     return f"{hook} {sl}".strip(), cta, "binary_yes_no", "Trial follow-up with the real next-session option; parent addressed for kids."
 
 
+def _program(code) -> str:
+    s = str(code or "prep_program")
+    m = re.match(r"(.+?)_(\d+)\s*day$", s)
+    return f"{m.group(2)}-day {humanize(m.group(1))}" if m else humanize(s)
+
+
 def c_wedding(f: Facts):
     pl = f.payload
     hook = CH(f, f"{pl.get('days_to_wedding')} days to your big day on {nice_date(pl.get('wedding_date'))}!"
-                 + (f" Since your bridal trial on {nice_date(pl.get('trial_completed'))}, the next step is our {humanize(pl.get('next_step_window_open', 'prep program'))}." if pl.get("trial_completed") else ""),
+                 + (f" Since your bridal trial on {nice_date(pl.get('trial_completed'))}, the next step is our {_program(pl.get('next_step_window_open'))} — this is the right window to start it." if pl.get("trial_completed") else ""),
               f"{nice_date(pl.get('wedding_date'))} ki shaadi mein {pl.get('days_to_wedding')} din!"
-                 + (f" {nice_date(pl.get('trial_completed'))} ke bridal trial ke baad agla step: {humanize(pl.get('next_step_window_open', 'prep program'))}." if pl.get("trial_completed") else ""))
+                 + (f" {nice_date(pl.get('trial_completed'))} ke bridal trial ke baad agla step: {_program(pl.get('next_step_window_open'))} — shuru karne ka sahi time abhi hai." if pl.get("trial_completed") else ""))
     cta = CH(f, "Want us to pencil you in? Reply YES.", "Aapke liye slot pencil kar dein? YES reply karein.")
     return hook, cta, "binary_yes_no", "Bridal follow-up anchored on wedding date + completed trial; next-step program."
 
@@ -650,7 +683,11 @@ def build(f: Facts) -> dict:
         hook, cta_line, cta, why = fn(f)
         greet = _greet(f)
         emoji = {"dentists": " 🦷", "salons": " 💇", "gyms": " 💪", "pharmacies": "", "restaurants": " 🍽️"}.get(f.cat, "")
-        intro = CH(f, f"{greet}, {f.biz} here{emoji}.", f"{greet}, {f.biz} se{emoji}.")
+        owner = (f.merchant.get("identity") or {}).get("owner_first_name")
+        if owner and f.cat in ("salons", "gyms", "restaurants") and owner.lower() not in f.biz.lower():
+            intro = CH(f, f"{greet}, {owner} from {f.biz} here{emoji}.", f"{greet}, main {owner}, {f.biz} se{emoji}.")
+        else:
+            intro = CH(f, f"{greet}, {f.biz} here{emoji}.", f"{greet}, {f.biz} se{emoji}.")
         body = f"{intro} {hook[0].upper() + hook[1:] if hook else ''} {cta_line}".replace("  ", " ").strip()
         params = [greet, f.biz, hook, cta_line]
         send_as = "merchant_on_behalf"

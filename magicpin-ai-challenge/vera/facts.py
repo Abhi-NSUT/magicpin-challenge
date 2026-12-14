@@ -236,6 +236,11 @@ def build_facts(category: dict, merchant: dict, trigger: dict, customer: dict | 
                   "regulation_change": ("compliance",), "cde_opportunity": ("cde",), "supply_alert": ("alert", "supply")}.get(f.kind)
         if wanted:
             f.digest_item = next((d for k in wanted for d in category.get("digest") or [] if d.get("kind") == k), None)
+    if f.digest_item is None:
+        kw = {"ipl_match_today": "ipl", "seasonal_perf_dip": "acquisition"}.get(f.kind)
+        if kw:
+            f.digest_item = next((d for d in category.get("digest") or []
+                                  if kw in (str(d.get("title", "")) + " " + str(d.get("summary", ""))).lower()), None)
 
     f.lines = _render_lines(f)
     blob = "\n".join(f.lines)
