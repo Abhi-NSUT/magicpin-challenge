@@ -1,0 +1,6 @@
+.venv
+dataset
+tests
+scripts
+*.md
+.git
